@@ -1,8 +1,7 @@
 # Project-memory health and ruleset 1
 
-Use this reference only when a project explicitly opts into
-`Project Memory ruleset: 1`, when auditing whether it should opt in, or when
-reviewing a health finding. Ruleset 1 makes write routing and no-regression
+Use this reference for handoff checks, health findings and projects considering
+or using `Project Memory ruleset: 1`. Ruleset 1 makes routing and no-regression
 checks explicit without changing schema 1 or granting new write authority.
 
 ## Contents
@@ -12,6 +11,7 @@ checks explicit without changing schema 1 or granting new write authority.
 - [Deterministic canonical routing](#deterministic-canonical-routing)
 - [Write preflight and postflight](#write-preflight-and-postflight)
 - [Read-only health validation](#read-only-health-validation)
+- [Handoff checks](#handoff-checks)
 - [Severity contract](#severity-contract)
 - [No-regression ratchet](#no-regression-ratchet)
 - [External enforcement levels](#external-enforcement-levels)
@@ -27,7 +27,7 @@ Keep schema and ruleset independent:
 - `Project Memory ruleset: 1` opts into this behavioral and health contract;
 - the matching managed marker is exactly
   `<!-- project-memory:start schema=1 ruleset=1 -->`;
-- context and every applicable `AGENTS.md` or `CLAUDE.md` marker must agree.
+- context and every applicable `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` marker must agree.
 
 A newer Skill installation must not enable the ruleset, rewrite a marker, or
 make a legacy schema-1 project fail. Health inspection of a legacy project may
@@ -211,6 +211,40 @@ are excluded from heading, state-signal, and volatile-prose checks. One to
 three leading spaces on an ATX heading remain active Markdown. These thresholds
 and token matches remain heuristics; they cannot prove that content is wrong.
 
+## Handoff checks
+
+With `--health`, inspect each snapshot separately. These are advisory warnings
+for both legacy and opted-in projects. They do not add baseline measurements
+or change exit status. Review the evidence before resuming work.
+
+- `STATE_MULTIPLE_NEXT_STEPS` indicates competing current next-step headings.
+  Put history under a separate section, outside the current action.
+- `STATE_INACTIVE_NEXT_STEP` flags nonempty action text in idle or completed
+  snapshots. An explanation of why work stopped belongs in the result.
+- `STATE_TASK_ALREADY_CHECKED` highlights a possible stale handoff. If a plan
+  already uses task IDs, begin the first action with the ID linked to its plan.
+  A checked task with the same ID in that plan triggers the warning. Use
+  unique IDs in the file. A link
+  later in the sentence may cite a predecessor. The check only compares
+  exact IDs in Markdown already read by validation, such as `.planning/`
+  records or a ruleset-1 indexed topic. Other linked plans still need manual
+  inspection. No extra files are opened.
+
+For example, this state conflicts with a visible `- [x] DOC-7 Review draft`
+in the adjacent `plan.md` file.
+
+```md
+## Exact next step
+
+1. [DOC-7](plan.md) Review draft.
+
+Completion signal: review comments recorded.
+```
+
+These checks cannot decide which instruction is current or what a user
+authorized. Compare the plan, status, scope, evidence and latest request
+even on a clean report. A missing match does not establish an open task.
+
 ## Severity contract
 
 Use four severities:
@@ -278,7 +312,7 @@ baseline stops comparison; never silently fall back to an unbaselined pass.
 
 Record the actual level as a stable protocol setting:
 
-- `advisory` — Codex or Claude Code is instructed to run the read-only checks;
+- `advisory` — the host agent is instructed to run the read-only checks;
   this still depends on Agent compliance.
 - `pre-commit` — a separately approved repository-local hook runs the pinned
   checker before ordinary local commits; hooks may be absent or bypassed.

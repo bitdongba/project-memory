@@ -45,14 +45,19 @@ Ordinary disagreements about writing style or document organization are not secu
 
 Project Memory has no background service, telemetry, lifecycle hook, MCP server, or automatic updater. It does not require an account or send project memory to a service of its own. A bundled validator runs locally and only when explicitly invoked.
 
-The host agent may still use tools or services available in the active session. Those tools retain their own permission, authentication, and data-handling rules.
+The Antigravity plugin includes a Markdown reminder for existing managed
+projects. The search helper opens only named files. It reports relative paths,
+line numbers and coverage without printing passages. Paths, search terms,
+host transcripts and any excerpts read by an agent can still be sensitive.
+Only select authorized files and avoid secrets in command arguments. The
+host and its model provider have their own data-handling rules.
 
 Project memory may contain requirements, decisions, collaboration preferences, commands, and recovery references. Users should:
 
 - never store credentials, tokens, private keys, or unredacted secret values;
 - prefer repository-relative paths over home-directory paths;
 - redact private names and data before contributing fixtures or issue reports;
-- review `.planning/`, `AGENTS.md`, and `CLAUDE.md` before committing or publishing them;
+- review `.planning/`, `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` before sharing them;
 - keep sensitive project memory out of public repositories;
 - inspect release checksums and diffs before deliberate manual updates.
 

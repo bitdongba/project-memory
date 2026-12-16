@@ -190,6 +190,8 @@ class ProjectMemoryRouterTests(unittest.TestCase):
             "%2e%2e/%2e%2e/outside%28v2%29.md",
             r"topics\\api.md",
             "topics%5capi.md",
+            "topics/%00api.md",
+            "https://[invalid/api.md",
             "<../../outside(v2).md>",
         )
         with tempfile.TemporaryDirectory() as temporary:

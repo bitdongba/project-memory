@@ -1,6 +1,6 @@
 ---
 name: project-memory
-description: Initialize, audit, adopt or migrate, maintain, hand off, or collaboratively evolve a project-local Markdown memory protocol under .planning/ for Codex and Claude Code. Use for durable requirements and decisions, existing or partial project docs, old project-memory upgrades, restart-safe state, confirmed reusable experience, terminology, checkpoints, migration review, or user-governed process improvement. Do not use for ordinary one-off edits that need no durable project context.
+description: Initialize, audit, adopt or migrate, maintain and collaboratively evolve .planning/ Markdown memory for Codex, Claude Code and Antigravity. Use for existing or partial project docs, durable requirements, decisions, terminology, reusable experience, checkpoints, handoffs, tracing past decisions and closing substantive work in managed projects, even without code edits. Skip one-off work with no durable impact.
 ---
 
 # Project Memory
@@ -56,7 +56,7 @@ choose either side.
 
 Classify the request before writing:
 
-- **audit** — inspect health and report findings; make no changes.
+- **audit** — inspect health, retrieve evidence or report findings without writing.
 - **initialize** — create the minimum useful protocol for a new or undocumented
   long-lived project that has no existing material serving project-memory
   roles.
@@ -76,15 +76,16 @@ as `adopt-or-migrate` even when the user originally said “initialize.”
 
 ## Host compatibility
 
-Use the same `.planning/` records in Codex and Claude Code. Adapt only the entry:
+Keep one project memory. Codex uses `AGENTS.md`, Claude Code uses `CLAUDE.md`.
+Antigravity can share `AGENTS.md` with Codex or use the project's existing
+`GEMINI.md` convention. Avoid duplicate managed blocks. All applicable entries
+must agree. A global rule or plugin can remind a host but cannot change the
+project's protocol.
 
-- Codex: merge a managed pointer into the applicable `AGENTS.md`.
-- Claude Code: merge the equivalent pointer into `CLAUDE.md`.
-- Shared project: point both hosts to the same `.planning/context.md`; do not
-  duplicate project memory in both entry files.
-
-`agents/openai.yaml` is Codex UI metadata and may remain in the package when
-Claude Code ignores it.
+When launched above a project, use the requested path to find the intended
+root and applicable host instructions. Do not crawl siblings. Resolve a
+material ambiguity before reading private memory. In a monorepo respect the
+established scope of the requested component.
 
 ## Inspect before proposing changes
 
@@ -97,10 +98,15 @@ Identify:
 - symlinks, path boundaries, and concurrent writers or workstreams;
 - whether a managed entry block and schema marker already exist.
 
-Read `.planning/context.md` first when it exists, then only the indexed records
-relevant to the task. Judge a document by content and inbound references, not by
-filename alone. If one file has multiple possible roles, report that ambiguity
-instead of splitting it automatically.
+Read `.planning/context.md` first when present, then the indexed current state
+and just the topics needed for the task. Follow the project's actual index,
+including custom locations. Identify roles by content and inbound references.
+Report overlapping roles before any split.
+
+For past decisions, unclear terminology, conflicting accounts, missing facts
+or a claim of absence, use [references/recall.md](references/recall.md).
+Start at the relevant topic and use its sources to bound a deeper search.
+A lookup alone authorizes no edits.
 
 ## Clarify only material user decisions
 
@@ -220,14 +226,37 @@ or the real index changes. Put current focus, milestones, blockers, operational
 snapshots, and other resumable state in `state.md` or their indexed topic home.
 Add a release-log entry for meaningful events, not routine noise.
 
+## Close substantive work
+
+Include a memory check in multi-step plans and carry it across a change of
+agent or mode. At a material decision, phase boundary or finish:
+
+1. Compare the requested outcome and verified result with the current records.
+   Include confirmed decisions even if no file changed. A Git diff or a touched
+   memory file alone cannot establish whether the records are current.
+2. For authorized changes, update only the affected canonical homes. Keep
+   history and handoff distinct. Run the validator after memory edits and
+   inspect the diff. Report a skipped or blocked substantive update.
+3. Leave read-only tasks, unchanged records and trivial corrections quiet.
+   Do not add a log entry to prove you checked.
+
 ## Maintain precise handoff state
 
-Use `state.md` as a replace-in-place snapshot, never an append-only diary. Keep:
+Before continuing after a handoff or compaction, and before handing off,
+compare the current user request, selected workstream, live plan item,
+completion evidence and next action. A closed item, a superseded instruction
+or an expired approval cannot authorize a retry. On conflict, stop the affected
+action, cite both sources, and continue only unambiguous authorized work.
+A paused or blocked item needs its stated prerequisite before resumption.
+
+Keep one replace-in-place snapshot per established workstream. Include:
 
 - active goal;
 - last completed result with evidence;
 - work still in progress;
-- one exact next action and completion signal;
+- one exact next action and completion signal, linking to the current plan
+  rather than copying its procedure. For task lists see the optional
+  [handoff checks](references/health.md#handoff-checks);
 - blockers or pending decisions;
 - minimal resume references.
 
@@ -322,7 +351,7 @@ request authorizes changes. Then inspect the final diff and verify:
 - Markdown links, managed markers, indexes, and IDs are valid and unique;
 - required files exist and optional files were created only for real content;
 - facts, decisions, assumptions, and open questions remain distinguishable;
-- active handoff state has an exact next action;
+- the next action matches the active scope and does not reopen closed work;
 - ruleset declarations and canonical route rows agree across context and every
   applicable managed entry;
 - ruleset core roles resolve to `.planning/context.md`, and all indexed
@@ -333,7 +362,8 @@ request authorizes changes. Then inspect the final diff and verify:
 
 ## Final response
 
-Report concisely:
+For a lookup, answer with sources, scope and unresolved gaps. For memory
+changes or protocol audits, report the applicable items concisely.
 
 - operating mode and audited project root;
 - files created or updated;

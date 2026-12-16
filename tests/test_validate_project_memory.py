@@ -100,6 +100,106 @@ def enable_ruleset(project: Path) -> None:
 
 
 class ProjectMemoryValidatorTests(unittest.TestCase):
+    def test_each_host_can_be_the_only_entry_and_mixed_markers_fail(self) -> None:
+        for host in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as temp:
+                project = Path(temp) / "project"
+                shutil.copytree(FIXTURES / "valid_project", project)
+                enable_ruleset(project)
+                entry = project / host
+                if entry.name != "AGENTS.md":
+                    (project / "AGENTS.md").rename(entry)
+                self.assertEqual([], validator.validate_project(project, health=True))
+                for name in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):
+                    if name != host:
+                        shutil.copyfile(entry, project / name)
+                self.assertEqual([], validator.validate_project(project, health=True))
+                entry.write_text(entry.read_text().replace(" ruleset=1", ""), encoding="utf-8")
+                self.assertIn("ENTRY_CONTEXT_RULESET_MISMATCH", issue_codes(project))
+
+    def test_gemini_scoped_marker_is_checked_but_plain_rules_need_no_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "project"
+            shutil.copytree(FIXTURES / "valid_project", project)
+            enable_ruleset(project)
+            entry = project / ".planning/decisions/GEMINI.md"
+            entry.write_text("Keep decisions short.\n", encoding="utf-8")
+            self.assertEqual([], validator.validate_project(project))
+            shutil.copyfile(FIXTURES / "valid_project/AGENTS.md", entry)
+            self.assertIn("ENTRY_CONTEXT_RULESET_MISMATCH", issue_codes(project))
+
+    def test_handoff_checks_warn_without_changing_structural_validity(self) -> None:
+        cases = (
+            ("idle", "## Next action\nCheck results.", "STATE_INACTIVE_NEXT_STEP"),
+            ("completed", "## 精确下一步\n1. 提交旧工单。", "STATE_INACTIVE_NEXT_STEP"),
+            ("active", "## Next action\nRead.\n完成信号：已核对\n## 精确下一步\nWrite.",
+             "STATE_MULTIPLE_NEXT_STEPS"),
+            ("paused", "## Next action\n1. [A-1](plan.md#task) Submit.\n完成信号：已提交",
+             "STATE_TASK_ALREADY_CHECKED"),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "project"
+            shutil.copytree(FIXTURES / "valid_project", project)
+            enable_ruleset(project)
+            plan = project / ".planning/plan.md"
+            plan.write_text("## Task\n- [x] A-1 Done.\n", encoding="utf-8")
+            for status, body, expected in cases:
+                with self.subTest(status=status):
+                    (project / ".planning/state.md").write_text(
+                        f"# State\n- Status: {status}\n{body}\n", encoding="utf-8"
+                    )
+                    before = tree_fingerprint(project)
+                    self.assertEqual([], validator.validate_project(project))
+                    issues = validator.validate_project(project, health=True)
+                    self.assertEqual([(expected, "WARNING")],
+                                     [(item.code, item.severity) for item in issues])
+                    self.assertGreater(issues[0].line, 0)
+                    self.assertEqual(before, tree_fingerprint(project))
+
+    def test_legacy_handoff_check_does_not_expand_into_unindexed_documents(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "project"
+            shutil.copytree(FIXTURES / "valid_project", project)
+            for location in ("plan.md", "../docs/plan.md"):
+                with self.subTest(location=location):
+                    planning = project / ".planning"
+                    (planning / location).write_text("- [x] S-1 Ended.\n", encoding="utf-8")
+                    (planning / "state.md").write_text(
+                        f"- Status: active\n## Next action\n[S-1]({location}) Check.\n",
+                        encoding="utf-8",
+                    )
+                    self.assertEqual([], validator.validate_project(project))
+                    expected = {"RULESET_NOT_ENABLED": "NOTICE"}
+                    if location == "plan.md":
+                        expected["STATE_TASK_ALREADY_CHECKED"] = "WARNING"
+                    self.assertEqual(expected, {
+                        issue.code: issue.severity
+                        for issue in validator.validate_project(project, health=True)
+                    })
+
+    def test_history_evidence_and_other_workstreams_are_not_active_task_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "project"
+            shutil.copytree(FIXTURES / "valid_project", project)
+            enable_ruleset(project)
+            planning = project / ".planning"
+            (planning / "plan.md").write_text(
+                "- [x] A-10 Finished\n- [ ] A-1 Check\n"
+                "<!-- - [x] A-1 Found -->\n~~~\n- [X] A-1 Example\n~~~\n",
+                encoding="utf-8",
+            )
+            (planning / "state.md").write_text(
+                "# State\n- Status: active\n## History\n### Next action\n[A-10](plan.md) Submit\n"
+                "## Next action\n[A-1](plan.md) Review [A-10](plan.md) results.\n"
+                "Completion signal: record reviewed\n<!-- ## Next action -->\n",
+                encoding="utf-8",
+            )
+            (planning / "state").mkdir()
+            (planning / "state/another.md").write_text(
+                "# Other\n- Status: completed\n## Next action\nNone\n", encoding="utf-8"
+            )
+            self.assertEqual([], validator.validate_project(project, health=True))
+
     def test_valid_fixture_passes_without_retrospective(self) -> None:
         project = FIXTURES / "valid_project"
 

@@ -12,7 +12,9 @@ This guide is for project owners and everyday users. It explains when to initial
 - [Path B: migrate an existing project](#path-b-migrate-an-existing-project)
 - [Upgrade a project created by an older version](#upgrade-a-project-created-by-an-older-version)
 - [Optional ruleset 1](#optional-ruleset-1)
-- [Codex and Claude Code](#codex-and-claude-code)
+- [Host entry points](#host-entry-points)
+- [Resume and finish work](#resume-and-finish-work)
+- [Trace a past decision](#trace-a-past-decision)
 - [Definition of done](#definition-of-done)
 
 ## Choose the correct path
@@ -20,7 +22,7 @@ This guide is for project owners and everyday users. It explains when to initial
 | Project condition | Path | Write rule |
 |---|---|---|
 | A new directory, or a long-lived project with no coherent project memory | Initialize | The agent performs a read-only preflight. If the root is clear and the project is genuinely new, it may carry out the explicitly requested minimal initialization. |
-| Existing requirements, plans, ADRs, handoff state, experience, an equivalent Project Memory rule in `AGENTS.md` or `CLAUDE.md`, or an older Project Memory setup | Existing-project migration | The agent must finish a zero-write audit, show a file-level proposal, and obtain approval for the exact scope before writing. |
+| Existing requirements, plans, ADRs, handoff state, experience, an equivalent Project Memory rule in `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`, or an older Project Memory setup | Existing-project migration | The agent must finish a zero-write audit, show a file-level proposal, and obtain approval for the exact scope before writing. |
 | It is unclear whether existing documents already own project-memory roles | Existing-project migration | Use the conservative migration path and classify documents by content, not filename. |
 
 Installing or updating the skill never changes a project automatically. Audit and approve each existing project separately.
@@ -62,7 +64,7 @@ This authorizes only minimal initialization inside the selected project. It does
 The preflight identifies at least:
 
 - the normalized project and repository roots;
-- Codex, Claude Code, or shared-host entry points;
+- applicable Codex, Claude Code and Antigravity entry points, including any shared entry,
 - existing `.planning/`, requirements, roadmaps, ADRs, state, experience, and equivalent instructions;
 - out-of-root symlinks, concurrent writers, and ambiguous canonical documents;
 - the main documentation language.
@@ -100,7 +102,7 @@ Confirm that:
 
 - every created file contains real content;
 - no existing project material was overwritten;
-- shared-host `AGENTS.md` and `CLAUDE.md` point to the same memory;
+- all applicable host entries point to one project memory,
 - the index lists only files that exist;
 - the validator passes and the final diff matches the report;
 - the agent explains how to resume project work later.
@@ -220,7 +222,7 @@ Opt-in requires one atomic, item-approved migration group covering:
    indexed canonical Markdown target included in applicable validation;
 3. explicit reconciliation of every active maintenance instruction that sends
    transient state or dated history into stable context;
-4. every applicable `AGENTS.md` and `CLAUDE.md` marker.
+4. every applicable `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` marker.
 
 If any member is unapproved or its baseline changes, write none of the group.
 Do not leave mixed ruleset states. The default level is `advisory`; a baseline,
@@ -233,14 +235,60 @@ When a baseline is used, its expected SHA-256 must be pinned or protected by
 the caller independently of the change being checked. A digest edited beside
 the baseline in the same unprotected change is not a trust anchor.
 
-## Codex and Claude Code
+## Host entry points
 
-Both hosts share one project memory:
+Keep one `.planning/context.md`. Codex uses `AGENTS.md`, Claude Code uses
+`CLAUDE.md` and Antigravity can share `AGENTS.md` or use `GEMINI.md`.
+An existing shared entry can serve two hosts. Avoid duplicating it. If the
+project already owns a different convention, include the proposed change in
+the migration review. No global settings or project files are updated by a
+new installation.
 
-- Codex uses the applicable `AGENTS.md`;
-- Claude Code uses the applicable `CLAUDE.md`;
-- a shared project points both entry files to the same `.planning/context.md`;
-- neither entry file should duplicate the full memory.
+When opening a parent workspace, specify the target project path. Directory
+rules may only have been discovered in the working directory and its parents.
+The optional Antigravity plugin carries a reminder to check the target's
+rules and memory. The standalone skill is available on demand. Resolve any
+conflicting project instructions before changing the affected records.
+
+Antigravity's non-interactive CLI can deny shell commands even when file
+edits are allowed. Check the actual files and validator output. A zero exit
+code alone does not prove a change succeeded. For a blocked check, retry in
+an interactive session or allow only the reviewed read-only command for that
+session. Leave global permissions intact.
+
+## Resume and finish work
+
+On a fresh session or handoff, read the stable context, the selected current
+state and the relevant parts of the current plan. Compare the next step with
+the latest authorization, scope, live task and completion evidence. If a
+snapshot says “send” and the plan and receipt show “sent”, point out the
+conflict and stop that action. Continue an independently authorized review
+if applicable. Keep earlier evidence available separately.
+
+A substantive task's plan should include a final memory check. A confirmed
+decision can require a checkpoint even without code edits. At handoff verify
+the outcome, record only real changes and replace the relevant snapshot.
+After authorized updates, validate and review the diff. A simple question
+or a spelling correction needs no routine log entry. The optional
+[handoff warnings](../skills/project-memory/references/health.md#handoff-checks)
+also work on legacy schema 1 with `--health`. They cannot infer user intent.
+
+## Trace a past decision
+
+Start with the subject, aliases and dates in the existing index. Use the
+smallest permitted source set to check the original decision and any later
+revision. A topic can link to a source catalog with old names, coverage dates
+and access limits. Preserve the existing structure. There is no required
+archive layout, bulk import or scheduled reorganization.
+
+For example, a historical lookup can recover an old borrowing policy through
+a project code. Report what was only proposed, what took effect, when it
+changed and where each fact came from. A pending proposal is not evidence of
+a formal rejection, even if a different option took effect. If it names no author,
+say so and identify missing records. Use the
+[search helper](../skills/project-memory/references/recall.md) for bounded
+lookups. An explicitly selected file may be hidden or ignored by Git.
+No permission to read another source follows from finding a link to it.
 
 ## Definition of done
 

@@ -3,8 +3,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -104,6 +106,35 @@ class HealthFixtureTests(unittest.TestCase):
                     any(issue.code == code and issue.severity == "ERROR" for issue in issues),
                     issues,
                 )
+
+    def test_completed_task_link_warns_until_handoff_selects_an_open_item(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "library"
+            shutil.copytree(FIXTURES.parent / "continuity/library", project)
+            before = tree_fingerprint(project)
+            self.assertEqual([], validator.validate_project(project))
+            result = subprocess.run(
+                [sys.executable, "-B", str(SCRIPT), str(project), "--health", "--format", "json"],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertTrue(payload["guard_passed"])
+            self.assertEqual(1, len(payload["issues"]))
+            issue = payload["issues"][0]
+            self.assertEqual("STATE_TASK_ALREADY_CHECKED", issue["code"])
+            self.assertEqual("WARNING", issue["severity"])
+            self.assertIn("docs/desk.md:", issue["message"])
+            self.assertEqual(before, tree_fingerprint(project))
+
+            state = project / ".planning/state.md"
+            state.write_text(
+                "# 馆务交接\n- 状态：active\n## 精确下一步\n"
+                "1. [REVIEW-9](../docs/desk.md) 核对 [SEND-8](../docs/desk.md) 的回执。\n"
+                "完成信号：已报告比对结果。\n",
+                encoding="utf-8",
+            )
+            self.assertEqual([], validator.validate_project(project, health=True))
 
     def test_health_json_is_deterministic_and_read_only(self) -> None:
         project = FIXTURES / "context-drift"

@@ -87,9 +87,12 @@ class RepositoryContractTests(unittest.TestCase):
     def test_manifests_share_identity_and_version(self):
         codex = json.loads((REPO / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
         claude = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        antigravity = json.loads((REPO / ".antigravity-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(codex["name"], "project-memory")
         self.assertEqual(claude["name"], codex["name"])
         self.assertEqual(claude["version"], codex["version"])
+        self.assertEqual(antigravity["name"], codex["name"])
+        self.assertEqual(antigravity["version"], codex["version"])
         self.assertEqual(codex["skills"], "./skills/")
         self.assertRegex(codex["version"], r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
         self.assertEqual(codex.get("license"), "MIT")
@@ -137,7 +140,8 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("guard_passed", health.read_text(encoding="utf-8"))
 
     def test_release_inputs_have_no_machine_path_or_junk(self):
-        roots = [SKILL, REPO / ".codex-plugin", REPO / ".claude-plugin"]
+        roots = [SKILL, REPO / ".codex-plugin", REPO / ".claude-plugin",
+                 REPO / ".antigravity-plugin", REPO / "rules"]
         for root in roots:
             for path in root.rglob("*"):
                 if not path.is_file():
@@ -235,29 +239,35 @@ class ReleaseBuildTests(unittest.TestCase):
                     commands = (
                         ("validate_project_memory.py", ["--health", "--format", "json"]),
                         ("route_project_memory.py", ["--kind", "stable-intent", "--format", "json"]),
+                        ("search_project_memory.py", ["--file", ".planning/context.md",
+                                                      "--term", "small example service", "--format", "json"]),
                     )
                     for script, options in commands:
                         result = subprocess.run(
-                            [sys.executable, "-E", "-B", str(scripts / script), str(project), *options],
+                            [sys.executable, "-E", str(scripts / script), str(project), *options],
                             cwd=root, text=True, capture_output=True, check=False,
                         )
                         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                        self.assertFalse((scripts / "__pycache__").exists())
                         payload = json.loads(result.stdout)
                         if script.startswith("validate"):
                             self.assertTrue(payload["guard_passed"])
                             self.assertEqual([], payload["issues"])
-                        else:
+                        elif script.startswith("route"):
                             self.assertEqual(".planning/context.md", payload["primary_path"])
+                        else:
+                            self.assertEqual("matches", payload["status"])
+                            self.assertEqual(1, payload["searched"][0]["matching_lines"])
 
     def make_release_repo(self, root: Path) -> Path:
         repo = root / "repo"
         inputs = {
             "LICENSE": "Synthetic license\n",
-            ".codex-plugin/plugin.json": '{"version": "0.2.0"}\n',
-            ".claude-plugin/plugin.json": '{"version": "0.2.0"}\n',
-            "skills/project-memory/SKILL.md": "# Synthetic skill\n",
-            "skills/project-memory/agents/openai.yaml": "interface: {}\n",
-            "skills/project-memory/references/guide.md": "# Synthetic guide\n",
+            **{f".{host}-plugin/plugin.json": '{"name":"project-memory","version":"0.2.0"}\n'
+               for host in ("codex", "claude", "antigravity")},
+            "rules/AGENTS.md": "# Project rule\n",
+            **{f"skills/project-memory/{name}": "Synthetic skill component\n"
+               for name in load_build_module().SKILL_FILES},
         }
         for relative, content in inputs.items():
             path = repo / relative
@@ -278,7 +288,9 @@ class ReleaseBuildTests(unittest.TestCase):
             "LICENSE",
             ".codex-plugin/plugin.json",
             ".claude-plugin/plugin.json",
-            "skills/project-memory/references/guide.md",
+            ".antigravity-plugin/plugin.json",
+            "rules/AGENTS.md",
+            "skills/project-memory/references/recall.md",
         ):
             with self.subTest(input=relative), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp).resolve()
@@ -295,6 +307,8 @@ class ReleaseBuildTests(unittest.TestCase):
             "skills",
             ".codex-plugin",
             ".claude-plugin",
+            ".antigravity-plugin",
+            "rules",
             "skills/project-memory/references",
         ):
             for internal_target in (False, True):
@@ -330,12 +344,60 @@ class ReleaseBuildTests(unittest.TestCase):
             alias = root / "parent-alias"
             alias.symlink_to(repo.parent, target_is_directory=True)
             artifacts = build_release.build(alias / repo.name, root / "dist")
-            self.assertEqual(len(artifacts), 4)
+            self.assertEqual(len(artifacts), 5)
             self.assertTrue(all(path.is_file() for path in artifacts))
             with zipfile.ZipFile(artifacts[0]) as archive:
                 self.assertEqual(
                     archive.read("project-memory/LICENSE"), b"Synthetic license\n"
                 )
+
+    def test_host_version_mismatch_stops_before_packaging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = self.make_release_repo(root)
+            (repo / ".antigravity-plugin/plugin.json").write_text(
+                '{"name":"project-memory","version":"0.9.0"}', encoding="utf-8"
+            )
+            with self.assertRaisesRegex(SystemExit, "versions disagree"):
+                load_build_module().build(repo, root / "dist")
+            self.assertFalse((root / "dist").exists())
+
+    def test_only_exact_skill_paths_are_packaged(self):
+        for name, expected in (
+            ("references/working-notes.md", "Unexpected files"),
+            ("scripts/draft.py", "Unexpected files"),
+            ("scripts/project_paths.py", "Missing skill files"),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                repo = self.make_release_repo(root)
+                path = repo / "skills/project-memory" / name
+                if expected == "Missing skill files":
+                    path.unlink()
+                else:
+                    path.write_text("Local only", encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, expected):
+                    load_build_module().build(repo, root / "dist")
+                self.assertFalse((root / "dist").exists())
+
+    def test_all_packages_exclude_private_records_and_unselected_rules(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = self.make_release_repo(root)
+            for name in (".planning/ideas.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
+                         "rules/local-only.md", "hooks.json", "mcp_config.json", "scratch/notes.md"):
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"synthetic-PRIVATE-sentinel")
+            for artifact in load_build_module().build(repo, root / "dist"):
+                if artifact.suffix != ".zip":
+                    continue
+                with self.subTest(package=artifact.name), zipfile.ZipFile(artifact) as archive:
+                    for name in archive.namelist():
+                        self.assertNotIn(b"synthetic-PRIVATE-sentinel", archive.read(name))
+                        self.assertNotIn(".planning/", name)
+                    self.assertEqual("antigravity-plugin" in artifact.name,
+                                     "project-memory/rules/AGENTS.md" in archive.namelist())
 
     def test_builds_deterministic_allowlisted_archives(self):
         build_release = load_build_module()
@@ -348,7 +410,14 @@ class ReleaseBuildTests(unittest.TestCase):
             for left, right in zip(first_zips, second_zips):
                 self.assertEqual(hashlib.sha256(left.read_bytes()).digest(), hashlib.sha256(right.read_bytes()).digest())
 
-            standalone, codex, claude = first_zips
+            standalone, codex, claude, antigravity = first_zips
+            with zipfile.ZipFile(antigravity) as archive:
+                self.assertEqual(
+                    archive.read("project-memory/rules/AGENTS.md"),
+                    (REPO / "rules/AGENTS.md").read_bytes(),
+                )
+                self.assertIn("project-memory/plugin.json", archive.namelist())
+                self.assertIn("project-memory/skills/project-memory/SKILL.md", archive.namelist())
             with zipfile.ZipFile(standalone) as archive:
                 names = set(archive.namelist())
                 self.assertIn("project-memory/SKILL.md", names)

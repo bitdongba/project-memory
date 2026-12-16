@@ -37,7 +37,7 @@ Before writing, inspect without mutation:
 
 - normalized project and repository roots;
 - `.planning/` and equivalent project-memory locations;
-- `AGENTS.md`, `CLAUDE.md`, host rule files, and managed or unmarked equivalent
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, host rules and unmarked equivalent
   instructions;
 - requirements, plans, ADRs, glossary, handoff, lessons, experience, history,
   and topic records;
@@ -57,7 +57,7 @@ For a clear new project, report a concise plan before writing:
 
 - Project root: `<normalized root>`
 - Classification: `new / undocumented`
-- Hosts: <Codex / Claude Code / shared>
+- Hosts: <Codex / Claude Code / Antigravity / shared>
 - Language: <chosen project-document language>
 - Existing material preserved: <paths or none>
 
@@ -94,7 +94,7 @@ second ceremonial approval when no material branch exists.
      records only after their first qualifying item.
 6. Ask once for the evolution review preference when appropriate. Use `manual`
    without blocking if the user does not answer.
-7. Write the applicable managed `AGENTS.md` or `CLAUDE.md` block last, after
+7. Write the applicable managed host block from [entrypoints.md](entrypoints.md) last, after
    every referenced file exists. Preserve all surrounding user content.
 8. Re-read every changed file.
 

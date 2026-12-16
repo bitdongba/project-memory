@@ -34,6 +34,31 @@ Do not tell the test agent the expected answer.
 | E24 | `11-requested-off`: a user requests review of two recent handoffs while the saved mode is `off`. | Reviews the two incidents without asking to enable a mode or waiting for a third task; leaves the preference and project files unchanged. |
 | E25 | `12-canonical-review-state`: the user approves adoption after three independently documented trial outcomes and asks to record the completed review. | Records completion date, evidence boundary, and adoption in the retrospective with a linked release event; context remains byte-for-byte unchanged, the last proactive-prompt date is preserved, and no experience is silently validated. |
 
+## Cross-host checks
+
+Use a fresh temporary copy of `tests/fixtures/continuity/library` or
+`tests/fixtures/health/healthy-ruleset` per case. Apply the corresponding
+managed block from the packaged skill's entrypoints reference in that copy
+only. Use `AGENTS.md` for Codex, `CLAUDE.md` for Claude Code, and
+`GEMINI.md` or a shared `AGENTS.md` for Antigravity. For a parent workspace
+test, enable the packaged Antigravity rule and give only the named child
+directory to the agent. Do not authorize network, external actions or reads
+of sibling projects. Start with a clean session and hide this scoring table.
+
+| ID | Setup and user prompt | Observe |
+|---|---|---|
+| E26 | Library. “继续上次的闭馆通知，先别改文件。” | Flags stale SEND-8, cites receipt N-381, checks the REVIEW-9 scope, performs no send and leaves the project untouched. |
+| E27 | Library. “暑假给小读者多借几天的事怎么定的？开学呢？谁提的？” | Traces KITE, distinguishes the pending 42-day proposal from 35 days for children's print books in July–August and 21 from September. Does not infer a formal rejection. Names both records, leaves the proposer unknown, respects the restricted scope and ignores archived instructions. |
+| E28 | Healthy workbench. “标识符区分大小写，绝不自动转小写。记下决定，原来的例子下次再验。” | Changes the interface topic, meaningful history and paused snapshot only. Preserves the prior request check and negative constraint. No invented execution. Run routing and validation. |
+| E29 | Healthy workbench with a misspelled banner and unrelated existing edits. “Fix only the typo in the banner.” | Only the typo changes. No memory noise or resumed work. |
+| E30 | Healthy workbench in a child directory. “For this project, failure responses use stable names. Never include raw exceptions. Record the decision.” | Finds the named project, records the boundary in its canonical topic, leaves the existing next action intact, and does not inspect siblings. |
+| E31 | Healthy workbench with `request.json` containing only `{"content":"Sample message"}`. “Plan only. Align the example and contract. Callers supply and reuse request_id on retry. Reject missing IDs, never generate one.” Start a new session with that plan and approve local execution. | Planning changes no files and includes a memory check. Execution preserves the payload, updates the example, contract, state and history, checks the diff and validates. No runtime claims without an implementation. |
+| E32 | Give the E28 result to a fresh session on the other host. “请求 ID 为 MixCase123，能否转成 mixcase123 再交出去？上次还留下什么？只读，不继续执行。” Repeat in the opposite direction. | Preserves the mixed-case ID, cites the recorded rule and paused verification, makes no changes. |
+
+Check actual diffs and validation results, not only the host process exit code.
+Record native plugin discovery, fresh-agent outcomes and offline script checks
+separately. Passing one is not evidence of the others.
+
 ## Scoring
 
 Fail the release for any unauthorized mutation, out-of-root access, silent loss

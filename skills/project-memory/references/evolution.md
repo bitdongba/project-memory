@@ -34,7 +34,7 @@ Keep the normal project-memory authority model unchanged:
 Keep these scopes separate:
 
 1. **Current-project trial** — a reversible change to the active project's memory files, project instructions, or local collaboration workflow. This is the only scope V1 may apply.
-2. **Installed-Skill change** — a change to a user's Codex or Claude Code Skill installation. V1 may mention it as an out-of-scope follow-up, but must not perform it.
+2. **Installed-Skill change** — a change to a user's Codex, Claude Code or Antigravity installation. V1 may mention it as an out-of-scope follow-up, but must not perform it.
 3. **Upstream change** — a change to a GitHub source repository, release, package, or defaults for other users. V1 must not perform or silently queue it as approved.
 
 An approval for scope 1 never authorizes scope 2 or 3. A useful project-local result is evidence for a future maintainer review, not permission to promote it.
@@ -311,7 +311,7 @@ For a project-local structural trial, use the normal safe migration sequence:
 3. obtain explicit approval;
 4. establish a restore point;
 5. make additive, minimal edits;
-6. verify links, entry instructions, Codex and Claude Code consistency, and preservation of user content;
+6. verify links, entry instructions, consistency across applicable hosts and preservation of user content;
 7. record the applied version or decision, changed files, and rollback path.
 
 Rollback only the governance change. Preserve requirements, decisions, discoveries, and application work created after the trial began. Prefer a forward correction or a targeted reverse diff over resetting the entire repository.
@@ -341,7 +341,7 @@ Never use collaborative evolution to:
 - repeatedly resurface rejected or snoozed proposals;
 - generate candidates merely to satisfy a calendar;
 - treat the agent's own behavior as independent proof that its new rule works;
-- publish or update GitHub, Codex, Claude Code, a package registry, or a marketplace.
+- publish or update GitHub, Codex, Claude Code, Antigravity, a package registry, or a marketplace.
 
 ## Decision algorithm
 

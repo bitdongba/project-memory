@@ -2,14 +2,9 @@
 
 [English](README.md)
 
-Project Memory 是一个纯 Skill 插件，用 Markdown 保存可持久、可审阅的项目上下文。它让 Codex 和 Claude Code 共享同一套 `.planning/` 项目记忆，用来管理需求、决定、术语、交接状态、经验和项目历史，同时要求容易变化的运行事实回到一手证据中核验。
+Project Memory 用本地 Markdown 管理需求、决定、交接和项目历史。Codex、Claude Code 和 Antigravity 可以共用一套 `.planning/` 记录。会变化的事实需要回到一手证据核查。
 
-`0.2.1` 加固了校验与发布打包，修复主动请求评审的门槛，并统一进化评审状态的唯一来源。
-schema 1 与可选 ruleset 1 保持不变。
-
-`0.2.0` 在 schema 1 之上新增了可选的 ruleset 1 健康契约，把 canonical
-写入路由和“只防新增恶化”的检查变成可机读约束，同时不会静默修改旧项目。
-`0.1.1` 新增了带门禁的新项目初始化，以及“零写入审计、逐项批准”的存量迁移流程。
+`0.3.0` 版增加了 Antigravity 支持、过期交接检查和只读检索工具。已有 schema 1 项目可继续使用，升级 Skill 不会改写项目，也不会自动启用可选的 ruleset 1。
 
 ## 它能做什么
 
@@ -23,15 +18,16 @@ schema 1 与可选 ruleset 1 保持不变。
 - 只有当歧义实质影响范围、风险、成本、流程、架构或验收时才集中澄清。
 - 可复用经验必须逐项经过用户审阅后才能进入长期经验库。
 - 支持“受治理的进化”：以当前项目内、有证据、可回滚的试用改进流程，试用与最终采用都由用户决定。
-- Codex 通过 `AGENTS.md`、Claude Code 通过 `CLAUDE.md` 指向同一套 `.planning/`。
+- 恢复时核对当前计划和已完成事项。多步任务收尾时核对重要变化，纯决策也能记录。
+- 根据旧名、时间和专题回查历史来源。查不全时说明覆盖范围及缺口。
 
 Project Memory 将 `.planning/` 视为“人的意图”的长期权威记录，但不会让文档替代代码、配置、测试、命令输出、数据、制度或其他一手证据。
 
 ## 安全与隐私
 
-Project Memory 没有后台服务、遥测、MCP Server、生命周期 Hook 或自动更新器。只有宿主调用 Skill 时它才会运行；包内的验证器和路由器也只会在被明确调用时运行，而且均为只读。
+Project Memory 没有后台服务、遥测、MCP Server、生命周期 Hook 或自动更新器。Antigravity 插件附带一条简短规则，提醒 Agent 检查已使用项目记忆的目标。验证器、路由器和检索工具均按需在本地只读运行。宿主可能把选取的内容交给模型处理，请按实际需要限制查阅范围。
 
-Skill 可能在宿主沙箱与审批规则允许的范围内读取项目文件，并写入 `.planning/`、`AGENTS.md` 或 `CLAUDE.md`。它不得静默扫描无关项目、修改自身源码、发布变更或更新已安装副本。
+Skill 在授权范围内读取项目文件，维护项目约定的文档及适用的 `AGENTS.md`、`CLAUDE.md` 或 `GEMINI.md` 入口。安装插件不会额外授权。
 
 不要把秘密写入项目记忆。路径优先使用仓库相对路径，敏感内容使用脱敏引用。提交 `.planning/` 前请人工检查：即使不含凭据，需求、协作偏好、命令和本机路径仍可能具有敏感性。安全问题与数据处理方式见 [SECURITY.md](SECURITY.md)。
 
@@ -41,6 +37,8 @@ Skill 可能在宿主沙箱与审批规则允许的范围内读取项目文件�
 .
 ├── .codex-plugin/plugin.json
 ├── .claude-plugin/plugin.json
+├── .antigravity-plugin/plugin.json
+├── rules/AGENTS.md             # Antigravity 插件的通用提醒
 ├── docs/                       # 面向人的详细工作流指南
 └── skills/
     └── project-memory/
@@ -82,6 +80,12 @@ claude --plugin-dir /absolute/path/to/project-memory
 
 需要持久托管安装时，通过 Claude Code marketplace 添加本仓库并安装其中的 `project-memory` 条目；安装后新建 Claude Code 会话。Marketplace 配置以 [Claude Code 官方插件文档](https://code.claude.com/docs/en/plugins)为准。
 
+### Antigravity 插件
+
+选择包含 Antigravity 插件的版本，使用对应 ZIP 或在本地构建。将压缩包中的 `project-memory/` 目录解压到项目的 `.agents/plugins/` 或用户级 `~/.gemini/config/plugins/`。插件根目录应包含 `plugin.json`、`rules/AGENTS.md`、`skills/project-memory/` 和 `LICENSE`。更新前先核对已有安装和个人提醒规则，避免重复。
+
+新开会话，用 `agy plugin list --json` 检查该插件已启用并提供一个 Skill、一条规则。与 Codex 共用项目时优先复用 `AGENTS.md`，仅用 Antigravity 的项目可沿用 `GEMINI.md`。从父目录工作时，请明确目标子项目。插件规则会提醒 Agent 检查该项目，不自动初始化，也不改写全局配置。
+
 ### 独立 Skill
 
 在仓库根执行，只安装 `skills/project-memory/`。
@@ -104,7 +108,9 @@ cp -R skills/project-memory "$HOME/.claude/skills/"
 
 Claude Code 项目级安装可将该目录复制到项目内的 `.claude/skills/project-memory/`。更新前先检查已有副本，避免覆盖本地自定义修改。
 
-本项目没有后台或自动更新。需要更新时，请主动拉取或下载 Release，阅读变更，再有意识地更新插件或独立 Skill 副本。
+Antigravity 的独立 Skill 安装在 `.agents/skills/project-memory/` 或 `~/.gemini/config/skills/project-memory/`，不含插件提醒规则。必要时请显式调用 Skill。
+
+更新前检查改动并按需替换已有副本。
 
 ## 使用方法
 
@@ -136,11 +142,25 @@ Claude Code 项目级安装可将该目录复制到项目内的 `.claude/skills/
 严格执行 Project Memory 方案 PM-MIG-example revision 1 中已批准的 MIG-01 和 MIG-03；不要执行其他迁移项或修改其他文件。先复查批准所依据的基线，再报告实际 diff 和验证证据。
 ```
 
+### 继续工作或查找历史决定
+
+可以直接问“上次哪些已经完成？请先核对当前计划和最后一次结果，再继续剩余任务。”如果下一步链接到了已勾选的任务，校验器可以给出[交接提醒](skills/project-memory/references/health.md#handoff-checks)。是否仍需执行，要根据最新要求和证据判断。
+
+也可以问“上半年这件事最后怎么定的，后来有没有调整？”具体查法见[检索指引](skills/project-memory/references/recall.md)。在仓库根目录可以用合成样例试搜。
+
+```bash
+python3 -B skills/project-memory/scripts/search_project_memory.py \
+  tests/fixtures/continuity/library --file records/h1.txt --file records/h2.txt \
+  --term KITE --term 借期 --format json
+```
+
+工具返回位置和覆盖范围，不打印原文。完整搜索后，退出码 0 表示命中，1 表示指定文件内未命中。有文件未查到或参数无效时返回 2，即使其他文件已经命中。
+
 ### 可选的 ruleset 1 健康契约
 
-schema 与 ruleset 是两个独立版本。没有 ruleset 的 schema 1 项目仍然有效，安装或更新 Skill 不会自动升级它。启用 ruleset 1 属于存量迁移：Context 声明、带类型的角色索引、冲突维护规则，以及所有适用 `AGENTS.md` / `CLAUDE.md` 的 marker，必须作为一个原子组审阅和批准。
+schema 与 ruleset 是两个独立版本。没有 ruleset 的 schema 1 项目仍然有效，安装或更新 Skill 不会自动升级它。启用 ruleset 1 属于存量迁移：Context 声明、带类型的角色索引、冲突维护规则，以及所有适用 `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` 的 marker，必须作为一个原子组审阅和批准。
 
-项目已经选择启用后，可显式运行只读健康检查：
+不启用 ruleset 1 也能运行只读健康检查。旧项目同样能看到交接提醒，并会收到一条未启用 ruleset 的提示。
 
 ```bash
 python3 skills/project-memory/scripts/validate_project_memory.py \
@@ -235,7 +255,7 @@ python3 skills/project-memory/scripts/validate_project_memory.py /path/to/projec
 python3 skills/project-memory/scripts/route_project_memory.py /path/to/project --kind stable-intent --format json
 ```
 
-构建确定性的独立 Skill、Codex 插件和 Claude Code 插件压缩包：
+构建可复现的独立 Skill 和三个宿主的插件压缩包。
 
 ```bash
 python3 scripts/build_release.py

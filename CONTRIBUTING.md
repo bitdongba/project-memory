@@ -13,10 +13,11 @@ Thank you for improving Project Memory. Contributions should preserve user contr
 ## Repository boundaries
 
 - `skills/project-memory/` is the standalone skill and the canonical skill source.
-- `.codex-plugin/plugin.json` and `.claude-plugin/plugin.json` package that same source for their respective hosts.
+- `.codex-plugin/plugin.json`, `.claude-plugin/plugin.json` and `.antigravity-plugin/plugin.json` describe the same skill. Only the Antigravity plugin adds the reviewed `rules/AGENTS.md` reminder.
 - README files, changelog, contribution guidance, and release engineering stay at the repository root; do not copy them into the skill folder.
+- Update the exact `SKILL_FILES` allowlist in `scripts/build_release.py` when adding or removing a packaged skill file. Unexpected or missing files stop the build.
 - Generated ZIP files and checksums are release artifacts. Do not edit or commit them as source.
-- Keep Codex and Claude Code behavior aligned unless a difference is genuinely host-specific and documented.
+- Keep behavior aligned across hosts and document genuine differences.
 
 ## Design rules
 
@@ -37,7 +38,7 @@ Changes must continue to enforce these rules:
 
 1. Edit the canonical source rather than a generated artifact.
 2. Keep `SKILL.md` concise and move detailed scaffolds into a directly linked reference when needed.
-3. Update both plugin manifests when release metadata or packaged capabilities change.
+3. Update the three plugin manifests when release metadata or packaged capabilities change.
 4. Update both READMEs and the matching guide under `docs/` when installation,
    safety, or user-facing workflow behavior changes.
 5. Keep the human workflow and agent-facing protocol aligned without copying the
@@ -69,7 +70,7 @@ python3 scripts/build_release.py
 
 Before submitting a pull request, also confirm:
 
-- both plugin manifests parse as JSON and use the same version;
+- all three plugin manifests parse as JSON and use the same version;
 - skill frontmatter and `agents/openai.yaml` parse correctly;
 - all relative Markdown links resolve;
 - the packaged skill contains only required agent-facing files;

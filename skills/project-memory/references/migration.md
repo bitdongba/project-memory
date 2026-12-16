@@ -100,7 +100,7 @@ before scanning. Stay inside the selected root and report any boundary ambiguity
 Inventory without writing:
 
 - `.planning/` and any other planning or handoff locations;
-- `AGENTS.md`, `CLAUDE.md`, nested host rule files, managed markers, and
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, nested host rules, managed markers, and
   equivalent unmarked instructions, including the scope of each entry file;
 - every instruction that tells a person or agent when and where to maintain
   context, state, history, topics, releases, deployment facts, or other project

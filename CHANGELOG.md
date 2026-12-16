@@ -6,7 +6,21 @@ The project uses semantic versioning. Skill frontmatter intentionally contains o
 
 ## Unreleased
 
-- No changes yet.
+## 0.3.0 - 2026-12-16
+
+- Add an Antigravity plugin with a scoped reminder and support managed
+  `GEMINI.md` entries alongside shared `AGENTS.md` and `CLAUDE.md`.
+- Check the current plan on resume and reconcile meaningful changes at
+  handoff, including decisions that leave the code untouched. Read-only health
+  warnings cover duplicate next-step sections, inactive actions and task links
+  to checked items. Existing schema 1 and ruleset 1 remain compatible.
+- Trace historical decisions via indexed topics, aliases and permitted sources.
+  Preserve the distinction between pending and rejected proposals.
+  Add a local literal search helper that reports matching locations and gaps.
+- Exercise handoff, recall, decision-only changes, host entries and release
+  isolation with synthetic examples.
+- Package only reviewed skill paths. Running the bundled CLIs directly no
+  longer creates a Python cache beside project-local scripts.
 
 ## 0.2.1 - 2026-09-06
 

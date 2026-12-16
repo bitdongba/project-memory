@@ -2,16 +2,11 @@
 
 [简体中文](README.zh-CN.md)
 
-Project Memory is a skills-only plugin for maintaining durable, reviewable project context in Markdown. It gives Codex and Claude Code one shared `.planning/` memory for requirements, decisions, terminology, handoffs, lessons, and project history while keeping current operational facts tied to primary evidence.
+Project Memory keeps requirements, decisions, handoffs and history in local Markdown. Codex, Claude Code and Antigravity can share the same `.planning/` records. Recheck changeable facts against primary evidence.
 
-Version `0.2.1` hardens validation and release packaging, fixes requested-review
-gating, and gives evolution review state one canonical home. Schema 1 and the
-optional ruleset 1 remain unchanged.
-
-Version `0.2.0` added an optional ruleset-1 health contract on top of schema 1.
-It makes canonical write routing and no-regression checks machine-readable
-without silently changing existing projects. Version `0.1.1` added guarded
-new-project initialization and zero-write, item-approved migration workflows.
+Version `0.3.0` adds Antigravity support, checks for stale next actions
+and a read-only search helper. Existing schema 1 projects remain usable.
+Upgrading the skill leaves project files and the optional ruleset 1 unchanged.
 
 ## What it does
 
@@ -27,15 +22,16 @@ new-project initialization and zero-write, item-approved migration workflows.
 - Uses focused clarification only when ambiguity materially affects scope, risk, cost, workflow, architecture, or acceptance.
 - Captures reusable experience only after the user reviews each candidate.
 - Supports governed evolution through evidence-backed, reversible trials in the current project; the user decides what is tried and adopted.
-- Shares the same `.planning/` memory through `AGENTS.md` in Codex and `CLAUDE.md` in Claude Code.
+- Checks the current plan before resuming and reconciles substantive decisions at handoff, even if no code changed.
+- Follows aliases and dated records for historical questions. Reports gaps when only some sources could be searched.
 
 Project Memory treats `.planning/` as the durable authority for human intent. It does not treat documentation as a substitute for code, configuration, tests, command output, data, policies, or other primary evidence.
 
 ## Safety and privacy
 
-Project Memory has no background service, telemetry, MCP server, lifecycle hook, or automatic updater. It runs only when a host invokes the bundled skill. The bundled validator and router also run only when explicitly invoked and are read-only.
+The skill ships without lifecycle hooks, background services, telemetry, MCP servers or an updater. The Antigravity plugin includes a short rule for projects already using Project Memory. The local validator, router and search helper run on demand. The host may send selected content to a model. Limit access to the necessary files.
 
-The skill may read project files and write `.planning/`, `AGENTS.md`, or `CLAUDE.md`, subject to the host's sandbox and approval policy. It must not silently scan unrelated projects, modify its own source, publish changes, or update an installed copy.
+Within the authorized scope the skill may read project files and maintain the project's canonical records and applicable `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` entries. A plugin installation grants no additional authority.
 
 Do not store secrets in project memory. Prefer repository-relative paths and redacted references. Review `.planning/` before committing it because requirements, collaboration preferences, commands, and local paths may still be sensitive even when they are not credentials. See [SECURITY.md](SECURITY.md) for reporting and data-handling guidance.
 
@@ -45,6 +41,8 @@ Do not store secrets in project memory. Prefer repository-relative paths and red
 .
 ├── .codex-plugin/plugin.json
 ├── .claude-plugin/plugin.json
+├── .antigravity-plugin/plugin.json
+├── rules/AGENTS.md                  # portable Antigravity plugin rule
 ├── docs/                            # detailed human workflow guides
 └── skills/
     └── project-memory/
@@ -88,6 +86,21 @@ claude --plugin-dir /absolute/path/to/project-memory
 
 For a persistent managed installation, add the repository through a Claude Code marketplace and install its `project-memory` listing. Start a new Claude Code session after installation. See the official [Claude Code plugin documentation](https://code.claude.com/docs/en/plugins) for marketplace setup.
 
+### Antigravity plugin
+
+Use the **Antigravity plugin ZIP** from a release that includes it, or build
+the archives locally. Extract its `project-memory/` directory under
+`.agents/plugins/` in the target project or `~/.gemini/config/plugins/` for
+your account. The extracted root contains `plugin.json`, `rules/AGENTS.md`,
+`skills/project-memory/` and `LICENSE`. Inspect any existing installation or
+personal reminder before replacing it.
+
+Start a fresh session. In the CLI, `agy plugin list --json` should show one
+enabled skill and one rule for this plugin. Prefer a shared `AGENTS.md`
+with Codex. Antigravity-only projects can retain their `GEMINI.md` entry.
+A plugin rule helps locate a named subproject from a parent workspace.
+It does not create project memory or edit global rules.
+
 ### Standalone skill
 
 From the repository root, install only `skills/project-memory/`.
@@ -110,7 +123,11 @@ cp -R skills/project-memory "$HOME/.claude/skills/"
 
 For a Claude Code project-scoped installation, copy the folder to `.claude/skills/project-memory/` in that project. Review any existing installation before copying an update so local customizations are not overwritten.
 
-There are no background or automatic updates. Pull or download a release, review its changes, and update the plugin or standalone copy deliberately.
+For the standalone Antigravity skill, place `project-memory/` under
+`.agents/skills/` or `~/.gemini/config/skills/`. The standalone package
+contains no plugin rule. Select the skill explicitly if needed.
+
+Review updates before replacing an installed copy.
 
 ## Usage
 
@@ -146,16 +163,38 @@ Apply an approved migration:
 Apply MIG-01 and MIG-03 from Project Memory plan PM-MIG-example revision 1 exactly as approved. Do not apply other items or change other files. Re-check the approved baseline first, then report the actual diff and validation evidence.
 ```
 
+### Continue work or look up a decision
+
+Ask “What is still open? Check the plan against the last outcome before
+continuing.” A current task that links to a checked plan item can produce a
+[handoff warning](skills/project-memory/references/health.md#handoff-checks).
+Only the user and current evidence can resolve a contradiction.
+
+For “What was approved last spring, and does it still apply?”, follow the
+[lookup guide](skills/project-memory/references/recall.md). To try a bounded
+search on the synthetic library example from the repository root, run
+
+```bash
+python3 -B skills/project-memory/scripts/search_project_memory.py \
+  tests/fixtures/continuity/library --file records/h1.txt --file records/h2.txt \
+  --term KITE --term 借期 --format json
+```
+
+The helper prints locations and coverage, without excerpts. An incomplete
+search exits with code 2 even if other files matched. A complete search exits
+with 0 for matches or 1 for no matches in the named files.
+
 ### Optional ruleset-1 health contract
 
 Schema and ruleset versions are independent. A schema-1 project with no
 ruleset remains valid and is not upgraded when the Skill is installed or
 updated. Enabling ruleset 1 is an existing-project migration: the context
 declaration, typed role index, conflicting maintenance instructions, and every
-applicable `AGENTS.md` or `CLAUDE.md` marker must be reviewed and approved as
+applicable `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` marker must be reviewed and approved as
 one atomic group.
 
-For a project that already opted in, run the read-only health check explicitly:
+You can run the read-only health check with or without ruleset 1. Legacy
+projects also get handoff warnings and a notice that the ruleset is off.
 
 ```bash
 python3 skills/project-memory/scripts/validate_project_memory.py \
@@ -271,7 +310,7 @@ python3 skills/project-memory/scripts/validate_project_memory.py /path/to/projec
 python3 skills/project-memory/scripts/route_project_memory.py /path/to/project --kind stable-intent --format json
 ```
 
-Build deterministic standalone, Codex plugin, and Claude Code plugin archives:
+Build deterministic archives for the standalone skill and all three plugins.
 
 ```bash
 python3 scripts/build_release.py

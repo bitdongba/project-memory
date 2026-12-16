@@ -67,7 +67,7 @@ schema-1 behavior; never add one without an explicit opt-in decision.
 > 仅在文件真实存在后添加索引行。当前交接文件使用 `resumable-state`；
 > 专题、路线图、能力目录、决策、术语、经验等详情使用 `topic-detail`。
 > `topic-detail` 可以有多行，但每个路径只能出现一次。角色 token 保持英文，
-> 以便 Codex、Claude Code 和只读路由器得到一致结果。
+> 以便 Codex、Claude Code、Antigravity 和只读路由器得到一致结果。
 
 ## 协作约定
 
@@ -129,7 +129,11 @@ context and host entries at mixed ruleset states. See
 
 Create this file only when unfinished work needs a resume point. Update it in
 place. Allowed statuses are `active`, `paused`, `blocked`, `idle`, and
-`completed`. `active`, `paused`, and `blocked` require an exact next action.
+`completed`. `active`, `paused`, and `blocked` require an exact next action
+and a completion signal. State the prerequisite for paused or blocked work.
+Omit the action section for idle or completed work. If the live plan uses
+unique IDs, link the action directly and verify the item is still open.
+See the [handoff example](health.md#handoff-checks).
 
 ```md
 # <项目名> Current State

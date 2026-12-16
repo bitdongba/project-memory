@@ -22,12 +22,16 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 from urllib.parse import unquote, urlsplit
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # The skill may live inside the audited project.
+
 from markdown_links import iter_link_destinations, parse_inline_link, unescape_destination
+from project_paths import is_portable_relative_path
 
 
 SUPPORTED_ENTRY_SCHEMA = 1
 SUPPORTED_RULESET = 1
-ENTRY_FILENAMES = ("AGENTS.md", "CLAUDE.md")
+ENTRY_FILENAMES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 REQUIRED_FILES = (".planning/context.md",)
 LEGACY_HISTORY_FILE = ".planning/release-log.md"
 
@@ -388,7 +392,7 @@ class ProjectMemoryValidator:
     ) -> Optional[Path]:
         try:
             resolved = path.resolve(strict=False)
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             self._add(
                 "PATH_RESOLUTION_FAILED",
                 source or path,
@@ -591,7 +595,7 @@ class ProjectMemoryValidator:
             self._add(
                 "ENTRY_BLOCK_MISSING",
                 self.root,
-                "AGENTS.md or CLAUDE.md must contain a project-memory managed block",
+                "AGENTS.md, CLAUDE.md or GEMINI.md must contain a project-memory managed block",
             )
 
     def _check_entry_file(
@@ -775,7 +779,11 @@ class ProjectMemoryValidator:
         if not target or target.startswith(("#", "//")):
             return None
 
-        parsed = urlsplit(target)
+        try:
+            parsed = urlsplit(target)
+        except ValueError:
+            # A malformed URL authority is not a local Markdown destination.
+            return None
         if parsed.scheme or parsed.netloc:
             return None
         local = unquote(parsed.path)
@@ -918,7 +926,10 @@ class ProjectMemoryValidator:
                 project_relative = value
             else:
                 target = unescape_destination(link[0])
-                parsed = urlsplit(target.strip())
+                try:
+                    parsed = urlsplit(target.strip())
+                except ValueError as exc:
+                    raise ValidationRuntimeError("malformed ruleset index URL") from exc
                 local = unquote(parsed.path)
                 windows = PureWindowsPath(local)
                 if (
@@ -1422,7 +1433,8 @@ class ProjectMemoryValidator:
         require_completion_signal: bool = False,
     ) -> None:
         statuses: List[Tuple[str, int]] = []
-        for line_number, line in self._iter_visible_markdown_lines(text):
+        lines = list(self._iter_visible_markdown_lines(text))
+        for line_number, line in lines:
             match = STATE_RE.match(line)
             if match:
                 raw = match.group(1).strip().strip("`").lower()
@@ -1452,7 +1464,12 @@ class ProjectMemoryValidator:
                 line,
             )
             return
-        if status in ACTION_REQUIRED_STATES and not self._has_exact_next_action(text):
+        sections = list(self._next_step_sections(lines))
+        current = sections[0] if sections else None
+        action = self._first_action(lines, current) if current else None
+        if self.health:
+            self._check_handoff_health(path, status, lines, sections, action)
+        if status in ACTION_REQUIRED_STATES and action is None:
             self._add(
                 "STATE_NEXT_STEP_MISSING",
                 path,
@@ -1461,7 +1478,7 @@ class ProjectMemoryValidator:
         if (
             require_completion_signal
             and status in ACTION_REQUIRED_STATES
-            and not self._has_completion_signal(text)
+            and (current is None or not self._has_completion_signal(lines, current))
         ):
             self._add(
                 "STATE_COMPLETION_SIGNAL_MISSING",
@@ -1469,14 +1486,64 @@ class ProjectMemoryValidator:
                 f"{status} state must contain a meaningful Completion signal / 完成信号",
             )
 
-    def _has_exact_next_action(self, text: str) -> bool:
-        lines = list(self._iter_visible_markdown_lines(text))
-        section = self._exact_next_step_section(lines)
-        if section is None:
-            return False
+    def _check_handoff_health(
+        self,
+        path: Path,
+        status: str,
+        lines: Sequence[Tuple[int, str]],
+        sections: Sequence[Tuple[int, int, int]],
+        action: Optional[Tuple[int, str]],
+    ) -> None:
+        """Flag contradictions for inspection without guessing intent or widening reads."""
+        if len(sections) > 1:
+            self._add(
+                "STATE_MULTIPLE_NEXT_STEPS", path,
+                "multiple current next-step sections in one snapshot; confirm the active one",
+                lines[sections[1][0] - 1][0], severity="WARNING",
+            )
+        if action is None:
+            return
+        number, value = action
+        if status in {"idle", "completed"}:
+            self._add(
+                "STATE_INACTIVE_NEXT_STEP", path,
+                f"{status} snapshot still contains next-step text; verify before resuming",
+                number, severity="WARNING",
+            )
+            return
+
+        # Optional convention: a leading [ID](plan.md) identifies this action.
+        # Later links may cite completed predecessors and are never task selectors.
+        selector = re.match(r"^\[([\w.-]+)\]\(", value)
+        link = parse_inline_link(value) if selector else None
+        if not selector or not link:
+            return
+        target = self._normalise_link_target(link[0])
+        if target is None:
+            return
+        plan = self._safe_resolve(path.parent / target, source=path, line=number,
+                                  code="LINK_OUTSIDE_ROOT")
+        if plan not in self._texts:
+            return
+        checked = re.compile(
+            r"^ {0,3}[-*+]\s+\[[xX]\]\s+" + re.escape(selector.group(1)) + r"(?=\s|$)"
+        )
+        for row, text in self._iter_visible_markdown_lines(self._texts[plan]):
+            if checked.match(text):
+                self._add(
+                    "STATE_TASK_ALREADY_CHECKED", path,
+                    f"next-step ID matches a checked task at {self._display_path(plan)}:{row}; "
+                    "confirm the active plan before acting",
+                    number, severity="WARNING",
+                )
+                break
+
+    def _first_action(
+        self, lines: Sequence[Tuple[int, str]], section: Tuple[int, int, int],
+    ) -> Optional[Tuple[int, str]]:
         content_start, content_end, _ = section
         signal_level: Optional[int] = None
-        for _, line in lines[content_start:content_end]:
+        for number, line in lines[content_start:content_end]:
             heading = HEADING_RE.match(line)
             if heading:
                 level = len(heading.group(1))
@@ -1494,16 +1561,17 @@ class ProjectMemoryValidator:
                 continue
             if COMPLETION_SIGNAL_RE.match(cleaned):
                 continue
-            return True
-        return False
+            return number, cleaned
+        return None
 
     def _normalise_state_heading(self, title: str) -> str:
         return re.sub(r"^\d+[.)、]\s*", "", title.strip().casefold())
 
-    def _exact_next_step_section(
+    def _next_step_sections(
         self,
         lines: Sequence[Tuple[int, str]],
-    ) -> Optional[Tuple[int, int, int]]:
+    ) -> Iterable[Tuple[int, int, int]]:
+        """Only peers at document level or directly below the document title."""
         heading_stack: List[Tuple[int, int]] = []
         first_heading_index: Optional[int] = None
         for index, (_, line) in enumerate(lines):
@@ -1528,17 +1596,14 @@ class ProjectMemoryValidator:
                     if following and len(following.group(1)) <= level:
                         break
                     end += 1
-                return index + 1, end, level
+                yield index + 1, end, level
             if first_heading_index is None:
                 first_heading_index = index
             heading_stack.append((level, index))
-        return None
 
-    def _has_completion_signal(self, text: str) -> bool:
-        lines = list(self._iter_visible_markdown_lines(text))
-        section = self._exact_next_step_section(lines)
-        if section is None:
-            return False
+    def _has_completion_signal(
+        self, lines: Sequence[Tuple[int, str]], section: Tuple[int, int, int],
+    ) -> bool:
         content_start, content_end, action_level = section
 
         for index in range(content_start, content_end):
@@ -2046,28 +2111,9 @@ def _normalise_contract_path(
     else:
         raise ValidationRuntimeError(f"{description} must be a string path")
 
-    try:
-        value.encode("utf-8", errors="strict")
-    except UnicodeEncodeError as exc:
-        raise ValidationRuntimeError(invalid_message) from exc
-
-    posix = PurePosixPath(value)
-    windows = PureWindowsPath(value)
-    if (
-        not value
-        or value != value.strip()
-        or any(ord(character) < 32 or ord(character) == 127 for character in value)
-        or "\\" in value
-        or value.startswith(("/", "~"))
-        or posix.is_absolute()
-        or windows.is_absolute()
-        or bool(windows.drive)
-        or value != posix.as_posix()
-        or any(part in {"", ".", ".."} for part in posix.parts)
-        or posix.suffix.lower() != required_suffix
-    ):
+    if not is_portable_relative_path(value) or PurePosixPath(value).suffix.lower() != required_suffix:
         raise ValidationRuntimeError(invalid_message)
-    return posix.as_posix()
+    return value
 
 
 def _json_object_without_duplicate_keys(

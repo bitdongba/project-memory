@@ -24,7 +24,11 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import unquote, urlsplit
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # The skill may live inside the audited project.
+
 from markdown_links import parse_inline_link, unescape_destination
+from project_paths import is_portable_relative_path
 
 
 FORMAT_VERSION = 1
@@ -161,31 +165,8 @@ def _normalise_relative_path(
     value cannot be reflected into logs or structured output.
     """
 
-    try:
-        raw.encode("utf-8", errors="strict")
-    except UnicodeEncodeError:
-        raise RouteInputError(
-            code,
-            "The path must be a normalized, root-relative Markdown path.",
-            context_allowed=context_allowed,
-        ) from None
-
-    value = raw.strip()
-    windows = PureWindowsPath(value)
-    posix = PurePosixPath(value)
-    if (
-        not value
-        or raw != value
-        or any(ord(character) < 32 or ord(character) == 127 for character in value)
-        or "\\" in value
-        or value.startswith(("/", "~"))
-        or windows.is_absolute()
-        or bool(windows.drive)
-        or posix.is_absolute()
-        or any(part in {"", ".", ".."} for part in posix.parts)
-        or posix.suffix.lower() != ".md"
-        or value != posix.as_posix()
-    ):
+    posix = PurePosixPath(raw)
+    if not is_portable_relative_path(raw) or posix.suffix.lower() != ".md":
         raise RouteInputError(
             code,
             "The path must be a normalized, root-relative Markdown path.",

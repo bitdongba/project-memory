@@ -15,6 +15,24 @@ from pathlib import Path, PurePosixPath
 
 EPOCH = (1980, 1, 1, 0, 0, 0)
 IGNORED_CACHE_PARTS = {"__pycache__"}
+# File extensions alone do not distinguish an approved reference from private notes.
+SKILL_FILES = {
+    "SKILL.md",
+    "agents/openai.yaml",
+    "references/core-templates.md",
+    "references/entrypoints.md",
+    "references/evolution.md",
+    "references/health.md",
+    "references/initialization.md",
+    "references/knowledge-templates.md",
+    "references/migration.md",
+    "references/recall.md",
+    "scripts/markdown_links.py",
+    "scripts/project_paths.py",
+    "scripts/route_project_memory.py",
+    "scripts/search_project_memory.py",
+    "scripts/validate_project_memory.py",
+}
 
 
 def fail(message: str) -> "NoReturn":
@@ -40,12 +58,13 @@ def validate_input_path(repo: Path, path: Path) -> None:
         fail(f"Cannot inspect release input {path}: {exc}")
 
 
-def load_version(repo: Path) -> str:
-    manifest = repo / ".codex-plugin" / "plugin.json"
+def load_version(manifest: Path) -> str:
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"Cannot read {manifest}: {exc}")
+    if not isinstance(data, dict) or data.get("name") != "project-memory":
+        fail(f"Unexpected plugin identity in {manifest}")
     version = data.get("version")
     if not isinstance(version, str) or not re.fullmatch(
         r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
@@ -78,24 +97,13 @@ def files_under(root: Path) -> list[Path]:
 
 def validate_skill_files(skill_root: Path) -> list[Path]:
     files = files_under(skill_root)
-    required = {
-        PurePosixPath("SKILL.md"),
-        PurePosixPath("agents/openai.yaml"),
-    }
-    relative = {PurePosixPath(path.relative_to(skill_root).as_posix()) for path in files}
-    missing = required - relative
+    relative = {path.relative_to(skill_root).as_posix() for path in files}
+    missing = SKILL_FILES - relative
     if missing:
-        fail("Missing skill files: " + ", ".join(map(str, sorted(missing))))
-
-    for rel in relative:
-        allowed = (
-            rel == PurePosixPath("SKILL.md")
-            or rel == PurePosixPath("agents/openai.yaml")
-            or (len(rel.parts) == 2 and rel.parts[0] == "references" and rel.suffix == ".md")
-            or (len(rel.parts) == 2 and rel.parts[0] == "scripts" and rel.suffix == ".py")
-        )
-        if not allowed:
-            fail(f"Unexpected file in standalone skill: {rel}")
+        fail("Missing skill files: " + ", ".join(sorted(missing)))
+    unexpected = relative - SKILL_FILES
+    if unexpected:
+        fail("Unexpected files in standalone skill: " + ", ".join(sorted(unexpected)))
     return files
 
 
@@ -130,25 +138,33 @@ def build(repo: Path, dist: Path) -> list[Path]:
     skill_root = repo / "skills" / "project-memory"
     codex_manifest = repo / ".codex-plugin" / "plugin.json"
     claude_manifest = repo / ".claude-plugin" / "plugin.json"
+    antigravity_manifest = repo / ".antigravity-plugin" / "plugin.json"
+    antigravity_rules = repo / "rules" / "AGENTS.md"
+    manifests = (codex_manifest, claude_manifest, antigravity_manifest)
     license_file = repo / "LICENSE"
+    selected_files = (*manifests, antigravity_rules, license_file)
 
     # Preflight every input before reading a manifest or writing any artifact.
     # Normalize only the repository boundary; resolving individual inputs first
     # would hide symlinks, including aliases that stay inside the repository.
-    for source in (skill_root, codex_manifest, claude_manifest, license_file):
+    for source in (skill_root, *selected_files):
         validate_input_path(repo, source)
     skill_files = validate_skill_files(skill_root)
     for source in skill_files:
         validate_input_path(repo, source)
-    for required in (codex_manifest, claude_manifest, license_file):
+    for required in selected_files:
         if not required.is_file():
             fail(f"Missing release input: {required}")
-    version = load_version(repo)
+    versions = {load_version(manifest) for manifest in manifests}
+    if len(versions) != 1:
+        fail("Plugin versions disagree")
+    version = versions.pop()
 
     artifacts = [
         dist / f"project-memory-skill-v{version}.zip",
         dist / f"project-memory-codex-plugin-v{version}.zip",
         dist / f"project-memory-claude-plugin-v{version}.zip",
+        dist / f"project-memory-antigravity-plugin-v{version}.zip",
     ]
 
     standalone = [
@@ -170,6 +186,13 @@ def build(repo: Path, dist: Path) -> list[Path]:
         artifacts[2],
         shared
         + [(claude_manifest, PurePosixPath("project-memory/.claude-plugin/plugin.json"))],
+    )
+    zip_entries(
+        artifacts[3],
+        shared + [
+            (antigravity_manifest, PurePosixPath("project-memory/plugin.json")),
+            (antigravity_rules, PurePosixPath("project-memory/rules/AGENTS.md")),
+        ],
     )
 
     sums = dist / "SHA256SUMS"

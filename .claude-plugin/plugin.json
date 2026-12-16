@@ -1,7 +1,7 @@
 {
   "name": "project-memory",
-  "version": "0.2.1",
-  "description": "Maintain durable Markdown project memory with evidence-aware requirements, decisions, handoffs, migrations, and user-approved workflow trials.",
+  "version": "0.3.0",
+  "description": "Maintain shared Markdown project memory, check handoffs, trace decisions to evidence, and review migrations and workflow trials with the user.",
   "author": {
     "name": "Project Memory contributors"
   },

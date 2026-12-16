@@ -12,7 +12,9 @@
 - [路径 B：迁移存量项目](#路径-b迁移存量项目)
 - [更新旧版 Project Memory 项目](#更新旧版-project-memory-项目)
 - [可选的 ruleset 1](#可选的-ruleset-1)
-- [Codex 与 Claude Code](#codex-与-claude-code)
+- [宿主入口](#宿主入口)
+- [恢复与收尾](#恢复与收尾)
+- [追溯历史决定](#追溯历史决定)
 - [完成标准](#完成标准)
 
 ## 先选择正确路径
@@ -20,7 +22,7 @@
 | 项目现状 | 使用路径 | 写入规则 |
 |---|---|---|
 | 新目录，或长期项目但没有任何成体系的项目记忆 | 初始化 | Agent 先只读预检；确认确实是新项目且根目录明确后，可执行用户明确要求的最小初始化。 |
-| 已有需求、计划、ADR、交接、经验、`AGENTS.md` 或 `CLAUDE.md` 中的同类 Project Memory 规则，或旧版 Project Memory | 存量迁移 | 必须先完成零写入审计，展示文件级方案，得到用户对具体范围的批准后才能写入。 |
+| 已有需求、计划、ADR、交接、经验、`AGENTS.md`、`CLAUDE.md` 或 `GEMINI.md` 中的同类 Project Memory 规则，或旧版 Project Memory | 存量迁移 | 必须先完成零写入审计，展示文件级方案，得到用户对具体范围的批准后才能写入。 |
 | 无法确定已有文档是否承担项目记忆角色 | 存量迁移 | 按更保守的迁移路径处理；不以文件名猜测角色。 |
 
 安装或更新 Skill 不会自动修改任何项目。每个存量项目都要独立审计和批准。
@@ -62,7 +64,7 @@ Agent 必须：
 预检至少确认：
 
 - 规范化后的项目根目录和仓库根目录；
-- Codex、Claude Code 或双宿主入口；
+- Codex、Claude Code 和 Antigravity 各自适用或共享的入口；
 - 是否已有 `.planning/`、需求、路线图、ADR、状态、经验或同类入口规则；
 - 是否存在越界符号链接、并发写入或不明确的 canonical 文档；
 - 项目主要文档语言。
@@ -93,7 +95,7 @@ Agent 必须：
 
 - 只创建了有实际内容的文件；
 - 已有项目资料没有被覆盖；
-- `AGENTS.md` 与 `CLAUDE.md` 在双宿主项目中指向同一份记忆；
+- 适用的宿主入口都指向同一份记忆；
 - 索引只列出真实存在的文件；
 - 验证器通过，最终 diff 与报告一致；
 - Agent 说明了下次如何恢复项目工作。
@@ -189,20 +191,31 @@ ruleset 1 是叠加在 schema 1 上的可选行为与健康契约。旧的 schem
 1. Context 中的 `Project Memory ruleset: 1` 声明和实际 enforcement level；
 2. 使用 Skill 规定的精确机器 token 建立唯一角色索引；两个核心角色固定指向 `.planning/context.md`，所有被索引的 canonical Markdown 目标都进入适用验证；
 3. 明确处理所有仍把易变状态或日期历史送入稳定 Context 的活跃维护规则；
-4. 所有适用 `AGENTS.md` 与 `CLAUDE.md` 的 marker。
+4. 所有适用的 `AGENTS.md`、`CLAUDE.md` 和 `GEMINI.md` 的 marker。
 
 任何成员未获批准或基线漂移时，整个组都不得写入；不得留下混合 ruleset 状态。默认 level 为 `advisory`；baseline、pre-commit Hook、CI workflow 或 required branch check 都是独立的 `MIG-*` 项。验证器与路由器不会保存 baseline、修改正文、授权写入或安装外部门禁。详见 [健康检查与 ruleset 1](../skills/project-memory/references/health.md)。
 
 使用 baseline 时，调用方必须在被检查变更之外独立固定或保护预期 SHA-256。同一项未受保护的变更若同时修改 baseline 和摘要，该摘要不能充当可信锚点。
 
-## Codex 与 Claude Code
+## 宿主入口
 
-两种宿主共享同一套项目记忆：
+三个宿主共用一份 `.planning/context.md`。Codex 读 `AGENTS.md`，Claude Code 读 `CLAUDE.md`。Antigravity 可与 Codex 共用 `AGENTS.md`，也可沿用项目已有的 `GEMINI.md`。已有共享入口时无需另建一份。变更已有约定要进入迁移评审。安装新版不会自动修改用户配置或项目文件。
 
-- Codex 使用适用层级的 `AGENTS.md`；
-- Claude Code 使用适用层级的 `CLAUDE.md`；
-- 双宿主项目的两个入口都指向同一份 `.planning/context.md`；
-- 不把完整项目记忆复制进两个入口文件。
+从父目录打开工作区时，请指明目标项目。宿主可能只加载了工作目录及其上级的规则。Antigravity 插件会提醒 Agent 定位目标的项目规则和记忆，独立 Skill 按需调用。若适用的规则相互冲突，先核对约定再修改相关记录。
+
+Antigravity 的非交互命令行即使允许编辑文件，也可能拦截脚本命令。要核对实际文件变化和校验结果，不能只看退出码。若检查被拦截，可改用交互会话，或仅在本次会话放行核对过的只读命令，不必放宽全局权限。
+
+## 恢复与收尾
+
+新会话或上下文恢复后，读取稳定入口、对应工作流的当前状态和相关计划。核对最新授权、范围、任务和完成证据。例如交接写着“待发送”，计划却已勾选且存在送达回执，就应指出冲突并停下发送动作。仍可继续单独获准的核对。旧回执保留在历史或专题中。
+
+实质任务的计划包含收尾检查。确认重要决定时即使没有代码变化，也可能需要及时记录。交接前核实结果，只更新有变化的内容，原位替换当前快照。写入后校验并回看差异。纯问答和拼写小改无需常规记账。旧 schema 1 项目也可用 `--health` 查看[交接提醒](../skills/project-memory/references/health.md#handoff-checks)，仍需结合用户意图判断。
+
+## 追溯历史决定
+
+先从已有索引定位主题、别名和时间，再按许可范围查原件与后续修订。专题可链接到包含旧名、时间范围和访问限制的来源目录。沿用已有布局，无需统一归档目录、批量导入或定时整理。
+
+例如通过项目代号查过去的借阅政策，回答时分清提案、实际通过的规则、后续变化及各自依据。即使其他方案生效，也不能据此把“待评审”写成“已否决”。若提案未署名，说明在哪些资料中查过、还缺什么证据。可以使用[检索工具](../skills/project-memory/references/recall.md)定向查找，明确指定的文件可能被 Git 忽略。来源链接本身不授予查阅权限。
 
 ## 完成标准
 
